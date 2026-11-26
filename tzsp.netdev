@@ -1,3 +1,4 @@
 [NetDev]
 Name=tzsp0
 Kind=dummy
+MTUBytes=9000
