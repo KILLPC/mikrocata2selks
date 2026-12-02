@@ -46,6 +46,7 @@ The installation process is now fully interactive!
 7. Follow the on-screen menu:
     - **Install Clear NDR**: The installer will set up Clear NDR with support for one Mikrotik device.
     - **Install Mikrocata Services + Suri Docker + SSLproxy**: The installer will set up Suricata only with SSLproxy if selected. with support for one Mikrotik device. Best for ARM device like pi where the Clear NDR is not officially supporting the arm cpu architecture.
+    - **ICAPClamAV (beta)**: Option 2 offers antivirus when SSLproxy is selected. It starts the separate loopback-only ICAP service on port 1345, waits for health, and activates the predefined SSLproxy lines. Default is off. See [ICAPClamAV](icapclamav/README.md) for limitations and existing-installation commands.
     - **Configure**: The script will prompt you for necessary information, like the installation path.
     - **Wait...**: The script will handle the rest.
 8. Once finished, edit the configuration file (e.g., `/usr/local/bin/mikrocataTZSP0.py`) with your Mikrotik and Telegram parameters, then reload the service (e.g., `systemctl restart mikrocataTZSP0.service`).

@@ -127,6 +127,7 @@ run_docker_containers() {
     local install_sslproxy=$2
     local use_ramdisk=$3
 	local install_dnsproxy=$4
+    local install_clamav=${5:-n}
 
     echo "--- Managing Docker containers ---"
 
@@ -174,7 +175,21 @@ run_docker_containers() {
     if [[ "$install_sslproxy" =~ ^[Yy]$ ]]; then
         if [ -f "$SSLPROXY_COMPOSE" ]; then
             echo "Starting SSLProxy container..."
-            docker compose -f "$SSLPROXY_COMPOSE" up -d
+            if ! docker compose -f "$SSLPROXY_COMPOSE" up -d --wait --wait-timeout 120; then
+                echo "ERROR: SSLproxy did not start; antivirus configuration was not changed." >&2
+                return 1
+            fi
+            if [[ "$install_clamav" =~ ^[Yy]$ ]]; then
+                if ! bash "${PATH_GIT_MIKROCATA}/icapclamav/manage.sh" install; then
+                    echo "ERROR: ICAPClamAV setup failed. Inspect its logs and SSLproxy configuration." >&2
+                    return 1
+                fi
+            else
+                if ! bash "${PATH_GIT_MIKROCATA}/icapclamav/manage.sh" disable; then
+                    echo "ERROR: Could not disable ICAPClamAV inspection safely." >&2
+                    return 1
+                fi
+            fi
         else
             echo "Warning: SSLProxy docker-compose file not found at $SSLPROXY_COMPOSE."
         fi
@@ -257,6 +272,11 @@ install_mikrocata_suricata() {
     echo
     read -p "Do you want to install and start the SSLProxy container? [y/N]: " -n 1 -r REPLY_SSLPROXY
     echo
+    REPLY_CLAMAV=n
+    if [[ "$REPLY_SSLPROXY" =~ ^[Yy]$ ]]; then
+        read -p "Do you want to install ICAPClamAV antivirus protection (beta)? [y/N]: " -n 1 -r REPLY_CLAMAV
+        echo
+    fi
     read -p "Do you want to install and start the DNSProxy container? Usefull for blocking ECH queries [y/N]: " -n 1 -r REPLY_DNSPROXY
     echo
 
@@ -286,7 +306,10 @@ install_mikrocata_suricata() {
     done
 
     # Pass user choices to container runner
-    run_docker_containers "$REPLY_SURICATA" "$REPLY_SSLPROXY" "$REPLY_RAMDISK" "$REPLY_DNSPROXY"
+    if ! run_docker_containers "$REPLY_SURICATA" "$REPLY_SSLPROXY" "$REPLY_RAMDISK" "$REPLY_DNSPROXY" "$REPLY_CLAMAV"; then
+        echo "ERROR: Container setup incomplete; review the preceding messages." >&2
+        return 1
+    fi
 
     setup_cron_and_logrotate
     print_summary
@@ -378,7 +401,15 @@ uninstall() {
     systemctl restart systemd-networkd
     docker compose -f $PATH_GIT_MIKROCATA/suricata/docker-compose.yml down
     docker compose -f $PATH_GIT_MIKROCATA/icapsuricata/docker-compose.yml down
-    docker compose -f $PATH_GIT_MIKROCATA/icapsuricata/sslproxy/docker-compose.yaml down
+    if docker compose -f "$PATH_GIT_MIKROCATA/icapsuricata/sslproxy/docker-compose.yaml" down; then
+        if [ -f "$PATH_GIT_MIKROCATA/icapclamav/compose.yaml" ]; then
+            # Retain downloaded signatures and local configuration.
+            docker compose -f "$PATH_GIT_MIKROCATA/icapclamav/compose.yaml" down || return 1
+        fi
+    else
+        echo "ERROR: SSLproxy could not be stopped; leaving ICAPClamAV running." >&2
+        return 1
+    fi
 	docker compose -f $PATH_GIT_MIKROCATA/dnsmasq/docker-compose.yml down
     remove_cron_and_logrotate
     remove_fstab_and_mount
@@ -457,7 +488,7 @@ while true; do
             ;;
 
         2)
-            install_mikrocata_suricata
+            install_mikrocata_suricata || exit 1
             break
             ;;
         3)

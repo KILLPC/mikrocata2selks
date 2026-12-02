@@ -1,3 +1,10 @@
+# Beta — optional ICAPClamAV (December 2026)
+
+- Add native ARM64/AMD64 ICAPClamAV service with persistent signatures.
+- Option 2 offers antivirus when SSLproxy is selected; predefined ICAP directives are commented by default.
+- Validate proxy configuration before activation, recreate only SSLproxy, and preserve signature data on uninstall.
+- Standalone ARM64 malware blocking tested; end-to-end SSLproxy inspection remains beta.
+
 # Changelog - v4.0.1 (October 2026)
 
 ### Bug Fixes
