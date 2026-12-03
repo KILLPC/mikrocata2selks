@@ -11,11 +11,11 @@ rc=0
 clamdscan --no-summary "$D/eicar.txt" || rc=$?
 test "$rc" = 1
 echo '===== ICAP OPTIONS ====='
-c-icap-client -i 127.0.0.1 -p 1345 -s virus_scan -v
+c-icap-client -i 127.0.0.1 -p 1345 -s ngfw_av -v
 echo '===== ICAP CLEAN ====='
-c-icap-client -i 127.0.0.1 -p 1345 -s virus_scan -v -resp http://example.invalid/clean.txt -f "$D/clean.txt" -o "$D/clean.response"
+c-icap-client -i 127.0.0.1 -p 1345 -s ngfw_av -v -resp http://example.invalid/clean.txt -f "$D/clean.txt" -o "$D/clean.response"
 echo '===== ICAP EICAR ====='
-c-icap-client -i 127.0.0.1 -p 1345 -s virus_scan -v -resp http://example.invalid/eicar.txt -f "$D/eicar.txt" -o "$D/eicar.response"
+c-icap-client -i 127.0.0.1 -p 1345 -s ngfw_av -v -resp http://example.invalid/eicar.txt -f "$D/eicar.txt" -o "$D/eicar.response"
 echo '===== EICAR RESPONSE BODY (first 1 KiB) ====='
 if test -f "$D/eicar.response"; then head -c 1024 "$D/eicar.response"; echo; fi
 echo 'Inspect the ICAP/HTTP statuses and virus_scan action in container logs; ICAP 200 alone does not prove blocking.'

@@ -24,7 +24,7 @@ services:
       - /var/tmp:rw,nosuid,nodev,noexec,size=512m,mode=1777
       - /tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777
     healthcheck:
-      test: [CMD-SHELL, 'clamdscan --ping=1 >/dev/null 2>&1 && c-icap-client -i 127.0.0.1 -p 1345 -s virus_scan -v 2>&1 | grep -q "ICAP/1.0 200"']
+      test: [CMD-SHELL, 'clamdscan --ping=1 >/dev/null 2>&1 && c-icap-client -i 127.0.0.1 -p 1345 -s ngfw_av -v 2>&1 | grep -q "ICAP/1.0 200"']
       interval: 30s
       timeout: 10s
       retries: 3

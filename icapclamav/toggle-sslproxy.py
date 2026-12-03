@@ -9,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-DIRECTIVE = 'Icap icap://127.0.0.1:1345,virus_scan,virus_scan,yes,yes,60,1024'
+DIRECTIVE = 'Icap icap://127.0.0.1:1345,ngfw_av,ngfw_av,yes,yes,60,1024'
 LINE = re.compile(r'^([ \t]*)(#\s*)?' + re.escape(DIRECTIVE) + r'([ \t]*)$', re.M)
 ANY_AV = re.compile(r'^[ \t]*#?\s*Icap\s+icap://127\.0\.0\.1:1345(?:,|/|\s|$)', re.M)
 
