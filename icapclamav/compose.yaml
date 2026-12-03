@@ -18,6 +18,7 @@ services:
       - ./clamd.conf:/etc/clamav/clamd.conf:ro
       - ./freshclam.conf:/etc/clamav/freshclam.conf:ro
       - ./c-icap.conf:/etc/c-icap/icapclamav.conf:ro
+      - ./warning-templates:/usr/share/c_icap/templates/virus_scan/en:ro
     tmpfs:
       - /run/icapclamav:rw,nosuid,nodev,noexec,size=16m,mode=1777
       - /var/tmp:rw,nosuid,nodev,noexec,size=512m,mode=1777
