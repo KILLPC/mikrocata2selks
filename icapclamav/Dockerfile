@@ -11,5 +11,14 @@ RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
  && command -v clamd
 COPY start.sh /usr/local/bin/icapclamav-start
 RUN chmod 0755 /usr/local/bin/icapclamav-start
+COPY c-icap-extra.magic /tmp/c-icap-extra.magic
+RUN set -eu; \
+    for type in JPEG2000 TIFF; do \
+        if ! grep -q ":${type}:" /etc/c-icap/c-icap.magic; then \
+            printf '\n' >> /etc/c-icap/c-icap.magic; \
+            grep ":${type}:" /tmp/c-icap-extra.magic >> /etc/c-icap/c-icap.magic; \
+        fi; \
+    done; \
+    rm /tmp/c-icap-extra.magic
 USER clamav
 ENTRYPOINT ["/usr/local/bin/icapclamav-start"]

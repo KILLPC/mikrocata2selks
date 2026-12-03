@@ -1,0 +1,4 @@
+# Additional image formats for older C-ICAP catalogues
+0:\x00\x00\x00\x0C\x6A\x50\x20\x20\x0D\x0A\x87\x0A:JPEG2000:JPEG2000 image data:GRAPHICS
+0:\x49\x49\x2A\x00:TIFF:TIFF image data:GRAPHICS
+0:\x4D\x4D\x00\x2A:TIFF:TIFF image data:GRAPHICS
