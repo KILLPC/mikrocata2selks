@@ -1,0 +1,39 @@
+diff --git a/src/protohttp2.c b/src/protohttp2.c
+index 741a669..fc7f02b 100644
+--- a/src/protohttp2.c
++++ b/src/protohttp2.c
+@@ -748,6 +748,34 @@ protohttp2_on_frame_recv(UNUSED nghttp2_session *session, const nghttp2_frame *f
+             // TODO: We get to this point only once per stream, when the headers are complete. So, do we need seen_header_on_entry?
+             // int seen_header_on_entry = reqmod ? s->http_ctx->seen_req_header : s->http_ctx->seen_resp_header;
+ 
++            /* HTTP 103 is informational, not the final response. Forward
++             * only the status (no speculative preload hints) without a DATA
++             * provider or an ICAP response transaction. Leave the final
++             * response to the ordinary filtering and ICAP path below. */
++            if (!reqmod && (frame->hd.flags & NGHTTP2_FLAG_END_HEADERS) &&
++                !s->http_ctx->seen_resp_header) {
++                for (size_t i = 0; i < s->headers_count; i++) {
++                    const nghttp2_nv *nv = &s->headers[i];
++                    if (nv->namelen != 7 || memcmp(nv->name, ":status", 7) ||
++                        nv->valuelen != 3 || memcmp(nv->value, "103", 3))
++                        continue;
++
++                    if (frame->hd.flags & NGHTTP2_FLAG_END_STREAM)
++                        return NGHTTP2_ERR_CALLBACK_FAILURE;
++
++                    int rv = nghttp2_submit_headers(h2_ctx->src_session,
++                        NGHTTP2_FLAG_NONE, s->src_stream_id, NULL, nv, 1, NULL);
++                    if (rv < 0) {
++                        log_finest_va("Failed to submit HTTP 103: %s", nghttp2_strerror(rv));
++                        return NGHTTP2_ERR_CALLBACK_FAILURE;
++                    }
++                    /* nghttp2 copies the header (NV_FLAG_NONE). The existing
++                     * read callback flushes the client session. */
++                    protohttpx_free_nv_headers((protohttpx_stream_ctx_t *)s);
++                    return 0;
++                }
++            }
++
+             if (frame->hd.flags & NGHTTP2_FLAG_END_HEADERS) {
+                 if (reqmod) {
+                     log_finest_va("Request headers complete, src_stream_id=%" PRId64 ", dst_stream_id=%" PRId64 "", s->src_stream_id, s->dst_stream_id);
