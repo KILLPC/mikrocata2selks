@@ -88,12 +88,20 @@ RUN set -eux; \
 # BUILD SSLPROXY
 # ==============================================================================
 
+# HTTP/2 HTTP 103 Early Hints fix (validated against the pinned source).
+COPY patches/sslproxy-http103-v3.patch /tmp/sslproxy-http103-v3.patch
+
 RUN set -eux; \
-    GIT_SSL_NO_VERIFY=true git clone --depth 1 \
-        --branch master \
+    git clone --branch master \
         https://github.com/sonertari/SSLproxy.git \
         /opt/sslproxy; \
     cd /opt/sslproxy; \
+    git checkout --detach 4540ab1d2ef9ec0f15690c08c9f0d8d61868a844; \
+    test "$(git rev-parse HEAD)" = "4540ab1d2ef9ec0f15690c08c9f0d8d61868a844"; \
+    git rev-parse HEAD; \
+    git apply --check /tmp/sslproxy-http103-v3.patch; \
+    git apply /tmp/sslproxy-http103-v3.patch; \
+    git diff --check; \
     \
     # Preserve certificate parsing limits.
     sed -i \
