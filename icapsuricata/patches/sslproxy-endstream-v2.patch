@@ -1,0 +1,33 @@
+diff --git a/src/protohttp2.c b/src/protohttp2.c
+index 741a669..b3d5df8 100644
+--- a/src/protohttp2.c
++++ b/src/protohttp2.c
+@@ -391,8 +391,14 @@ protohttp2_provider_read_callback(UNUSED nghttp2_session *session, UNUSED int32_
+     if (available == 0) {
+         log_finest_va("evbuffer_get_length(s->data_buf) == 0, src_stream_id=%" PRId64 ", dst_stream_id=%" PRId64 ", reqmod=%d", s->src_stream_id, s->dst_stream_id, reqmod);
+ 
+-        // Try set NGHTTP2_DATA_FLAG_EOF for the other side, but if proxying only
+-        if (h2_ctx->proxying && (reqmod ? s->dst_end_stream : s->src_end_stream)) {
++        // Try set NGHTTP2_DATA_FLAG_EOF for the other side once the opposite
++        // side signalled its end (END_STREAM), regardless of the proxying flag.
++        // The proxying flag is only needed for sent_body_size accounting below;
++        // gating EOF on it too caused missing client-side END_STREAM whenever the
++        // provider callback ran outside protohttp2_submit_data() (e.g. on the
++        // bev_readcb serialization path). The ICAP veto below still defers EOF
++        // while inspection is unfinished.
++        if ((reqmod ? s->dst_end_stream : s->src_end_stream)) {
+             log_finest_va("End of stream reached for %s-side as src session, src_stream_id=%" PRId64 ", dst_stream_id=%" PRId64 ", reqmod=%d",
+                 reqmod ? "server" : "client", s->src_stream_id, s->dst_stream_id, reqmod);
+ #ifndef WITHOUT_ICAP
+@@ -423,8 +429,9 @@ protohttp2_provider_read_callback(UNUSED nghttp2_session *session, UNUSED int32_
+         *sent_body_size += to_read;
+     }
+ 
+-    // Try set NGHTTP2_DATA_FLAG_EOF for the other side, but if proxying only
+-    if (h2_ctx->proxying && (!reqmod ? s->src_end_stream : s->dst_end_stream)) {
++    // Try set NGHTTP2_DATA_FLAG_EOF for the other side once the opposite side
++    // signalled its end (END_STREAM); see comment in the available==0 branch.
++    if (!reqmod ? s->src_end_stream : s->dst_end_stream) {
+         log_finest_va("End of stream reached for %s-side as src session, src_stream_id=%" PRId64 ", dst_stream_id=%" PRId64 ", reqmod=%d",
+             reqmod ? "server" : "client", s->src_stream_id, s->dst_stream_id, reqmod);
+         if (evbuffer_get_length(s->data_buf) > 0

@@ -1,6 +1,8 @@
 services:
   sslproxy:
-    build: .
+    build:
+      context: ..
+      dockerfile: sslproxy/Dockerfile
     container_name: sslproxy
     restart: always
     network_mode: host

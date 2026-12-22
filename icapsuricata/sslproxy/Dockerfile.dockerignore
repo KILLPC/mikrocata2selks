@@ -1,0 +1,11 @@
+**
+!sslproxy/
+sslproxy/**
+!sslproxy/Dockerfile
+!sslproxy/Dockerfile.dockerignore
+!sslproxy/sslproxy.conf
+!sslproxy/entrypoint.sh
+!patches/
+patches/**
+!patches/sslproxy-http103-v3.patch
+!patches/sslproxy-endstream-v2.patch

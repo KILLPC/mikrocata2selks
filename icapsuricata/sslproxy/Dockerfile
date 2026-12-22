@@ -90,6 +90,8 @@ RUN set -eux; \
 
 # HTTP/2 HTTP 103 Early Hints fix (validated against the pinned source).
 COPY patches/sslproxy-http103-v3.patch /tmp/sslproxy-http103-v3.patch
+# HTTP/2 END_STREAM minimal fix (validated against the pinned source).
+COPY patches/sslproxy-endstream-v2.patch /tmp/sslproxy-endstream-v2.patch
 
 RUN set -eux; \
     git clone --branch master \
@@ -101,6 +103,8 @@ RUN set -eux; \
     git rev-parse HEAD; \
     git apply --check /tmp/sslproxy-http103-v3.patch; \
     git apply /tmp/sslproxy-http103-v3.patch; \
+    git apply --check /tmp/sslproxy-endstream-v2.patch; \
+    git apply /tmp/sslproxy-endstream-v2.patch; \
     git diff --check; \
     \
     # Preserve certificate parsing limits.
@@ -227,8 +231,8 @@ RUN chmod +x /usr/bin/sslproxy
 # COPY CONFIGURATION AND ENTRYPOINT
 # ==============================================================================
 
-COPY sslproxy.conf /etc/sslproxy/sslproxy.conf
-COPY entrypoint.sh /entrypoint.sh
+COPY sslproxy/sslproxy.conf /etc/sslproxy/sslproxy.conf
+COPY sslproxy/entrypoint.sh /entrypoint.sh
 
 RUN chmod +x /entrypoint.sh
 
