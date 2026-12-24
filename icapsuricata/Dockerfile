@@ -43,7 +43,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # ------------------------------------------------------------------------------
 WORKDIR /tmp
 
-RUN git clone --depth 1 --branch suricata-8.0.8 \
+RUN git clone --depth 1 --branch suricata-8.0.9 \
     https://github.com/OISF/suricata.git
 
 # DamiNet: clone ICAP source before compiling Suricata so the coordinated
