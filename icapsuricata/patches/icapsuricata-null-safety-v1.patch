@@ -1,0 +1,22 @@
+--- a/srv_suricata.c
++++ b/srv_suricata.c
+@@ -739,7 +739,18 @@
+     ctx->proto_key_set = 1;
+ 
+     const char *proto_str = ci_headers_value(req->request_header, "X-Proto");
+-    if (equal(proto_str, "https")) {
++    /* NULL-safety: a direct ICAP client may omit the X-Proto header, in which
++       case ci_headers_value() returns NULL. Guard before the equal() chain so
++       the comparison falls through to the default (proto_key = 0, TCP) instead
++       of faulting in strlen(NULL). This matches the NULL-safe convention used
++       by GetProto()/GetServerPort()/GetStreamID() (default first, override if
++       header present) and leaves the global equal() macro unchanged. */
++    if (proto_str == NULL) {
++        /* No X-Proto metadata: keep the default proto_key = 0 (TCP).
++           IsHTTP/IsPOP3/IsSMTP all evaluate false, which is the correct
++           conservative classification for an unlabelled stream. */
++    }
++    else if (equal(proto_str, "https")) {
+         ctx->proto_key = 1;
+     }
+     else if (equal(proto_str, "http2")) {

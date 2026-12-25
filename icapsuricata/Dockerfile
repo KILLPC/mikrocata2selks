@@ -122,6 +122,11 @@ RUN set -eux; \
 # 5. Build icapsuricata
 # ------------------------------------------------------------------------------
 
+# DamiNet: NULL-safety crash fix for GetProtoKey (validated against the pinned
+# source). Applied after the sed block below (which rewrites the X-Proto lookup
+# to ci_headers_value) and before make, so the patch context matches.
+COPY patches/icapsuricata-null-safety-v1.patch /tmp/icapsuricata-null-safety-v1.patch
+
 WORKDIR /tmp/icapsuricata
 
 
@@ -148,6 +153,21 @@ RUN set -eux; \
         '/^#define SURI_MAX_HTTP_HDRS / { s/(16 \* 1024)/(64 * 1024)/; s/16 KiB/64 KiB/; }' \
         srv_suricata.c; \
     grep -Fq '#define SURI_MAX_HTTP_HDRS (64 * 1024)  /* 64 KiB */' srv_suricata.c; \
+    \
+    # DamiNet: NULL-safety crash fix. A direct ICAP client that omits the
+    # X-Proto header makes ci_headers_value() return NULL, which the
+    # NULL-unsafe equal() macro then faults on (strlen(NULL) -> SIGSEGV).
+    # The patch guards GetProtoKey so a missing X-Proto falls through to the
+    # existing default (proto_key = 0 / TCP). Strict pre-application
+    # verification: git apply --check must pass before the patch is applied,
+    # and the guard must be present afterwards, so the build fails loudly if
+    # the upstream source shape changes. The global equal() macro is left
+    # untouched. \
+    git apply --check /tmp/icapsuricata-null-safety-v1.patch; \
+    git apply /tmp/icapsuricata-null-safety-v1.patch; \
+    git diff --check; \
+    grep -Fq 'if (proto_str == NULL) {' srv_suricata.c; \
+    grep -Fq 'else if (equal(proto_str, "https")) {' srv_suricata.c; \
     \
     make CICAP_PREFIX=/usr/local
 
