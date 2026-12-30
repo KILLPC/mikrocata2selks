@@ -458,6 +458,35 @@ def update_yaml_rule_files(text: str, source_names: Iterable[str], engine_suffix
     return "".join(updated), stats
 
 
+def validate_antiphishing_datasets(yaml_text: str, rules_dir: Path, suffix: str) -> None:
+    """Refuse an enabled Antiphishing ruleset with missing dependencies."""
+    active_names = {"antiphishing.rules", f"antiphishing{suffix}.rules"}
+    in_rules = False
+    key_indent = 0
+    for line in yaml_text.splitlines(keepends=True):
+        match = RULE_FILES_KEY_RE.match(line)
+        if match:
+            in_rules = True
+            key_indent = len(match.group("indent"))
+            continue
+        if not in_rules:
+            continue
+        if (TOP_LEVEL_KEY_RE.match(line) and
+                len(line) - len(line.lstrip(" \t")) <= key_indent):
+            break
+        parsed = _yaml_entry(line)
+        if not parsed or parsed[0].group("comment") or parsed[1] not in active_names:
+            continue
+        for name in ("phishing.lst", "phishing_ips.lst"):
+            path = rules_dir / name
+            if not path.is_file() or path.stat().st_size == 0:
+                raise RuntimeError(
+                    f"Enabled Antiphishing requires {path}; run downloadv2.sh 0 "
+                    "to restore datasets before applying rules."
+                )
+        return
+
+
 def update_severity_marker(text: str, cli_value: Optional[str]) -> tuple[str, str]:
     """Read or persist '#MIKRO-NGFW Severity drop:<value>' in ICAP YAML."""
     lines = text.splitlines(keepends=True)
@@ -629,6 +658,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         icap_yaml_new, icap_yaml_stats = update_yaml_rule_files(
             icap_yaml_with_marker, source_names, ".icapsuricata"
         )
+
+        validate_antiphishing_datasets(suri_yaml_new, SURICATA_RULES_DIR, ".suricata")
+        validate_antiphishing_datasets(icap_yaml_new, ICAP_RULES_DIR, ".icapsuricata")
 
         classifications = converter.load_classifications(CLASSIFICATION_FILE)
         timestamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")

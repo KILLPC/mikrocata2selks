@@ -152,8 +152,8 @@ run_docker_containers() {
             fi
 
             echo "Starting Suricata container..."
-            docker compose -f "$SURICATA_COMPOSE" up -d
-            docker compose -f "$ICAPSURICATA_COMPOSE" up -d
+            docker compose -f "$SURICATA_COMPOSE" up -d || return 1
+            docker compose -f "$ICAPSURICATA_COMPOSE" up -d || return 1
 
 
             # Update the variable assignment in alerts and alertsdetail
@@ -165,7 +165,8 @@ run_docker_containers() {
             fi
 
         else
-            echo "Warning: Suricata docker-compose file not found at $SURICATA_COMPOSE."
+            echo "ERROR: Suricata docker-compose file not found at $SURICATA_COMPOSE." >&2
+            return 1
         fi
     else
         echo "Skipping Suricata container installation."
@@ -262,6 +263,25 @@ remove_cron_and_logrotate() {
     ( crontab -l 2>/dev/null | grep -v 'downloadv2.sh' | grep -v 'suricata-eve' ) | crontab -
 }
 
+start_initial_ruleset_download() {
+    local rules_dir="$PATH_GIT_MIKROCATA/suricata/rules-data"
+    local unit="mikrocata-initial-ruleset"
+    if systemctl is-active --quiet "$unit.service"; then
+        echo "Initial ruleset provisioning is already running."
+        return 0
+    fi
+    systemctl reset-failed "$unit.service" 2>/dev/null || true
+    if systemd-run --unit="$unit" --property=Type=exec \
+        --property="WorkingDirectory=$rules_dir" /bin/bash "$rules_dir/downloadv2.sh"; then
+        echo "Initial ruleset download and apply started in the background."
+        echo "Follow progress: journalctl -u $unit.service -f"
+        echo "Inspection rules are not confirmed active until provisioning and reload complete."
+    else
+        echo "ERROR: Initial ruleset job could not be started. Retry with: bash $rules_dir/downloadv2.sh" >&2
+        return 1
+    fi
+}
+
 install_mikrocata_suricata() {
     echo "--- Mikrocata Services + Suricata Setup ---"
 
@@ -287,6 +307,9 @@ install_mikrocata_suricata() {
 
 
     PATH_GIT_MIKROCATA=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+    if [[ "$REPLY_SURICATA" =~ ^[Yy]$ ]]; then
+        bash "$PATH_GIT_MIKROCATA/suricata/rules-data/configure-urlhaus.sh" || return 1
+    fi
     # Define target path based on user choice
     if [[ "$REPLY_RAMDISK" =~ ^[Yy]$ ]]; then
         LOG_PATH="/mnt/ramdisk/"
@@ -311,7 +334,10 @@ install_mikrocata_suricata() {
         return 1
     fi
 
-    setup_cron_and_logrotate
+    if [[ "$REPLY_SURICATA" =~ ^[Yy]$ ]]; then
+        setup_cron_and_logrotate || return 1
+        start_initial_ruleset_download || return 1
+    fi
     print_summary
 }
 
@@ -322,6 +348,11 @@ uninstall() {
     echo
     if [[ ! $REPLY =~ ^[Yy]$ ]]; then
         exit 1
+    fi
+
+    # Stop initial provisioning before removing its engines or files.
+    if systemctl is-active --quiet mikrocata-initial-ruleset.service; then
+        systemctl stop mikrocata-initial-ruleset.service || return 1
     fi
 
     # Clear NDR uninstall (SELKS is no longer supported)
@@ -453,8 +484,10 @@ print_summary() {
     echo "1. Enable the Sniffer to stream traffic to this server's IP on the correct port."
     echo "2. Add the Firewall rules to block IPs found by Suricata."
     echo "3. Enable the API service and create a user for Mikrocata."
-    echo "4. Visit the https://urlhaus.abuse.ch/ to create an account to obtain an auth key for the URLhaus ids rules."
-	echo "Then change the <auth key> with yours at /rules-data/downloadv2.sh to download the rules"
+    if [[ "$REPLY_SURICATA" =~ ^[Yy]$ ]]; then
+        echo "4. Monitor initial ruleset provisioning: journalctl -u mikrocata-initial-ruleset.service -f"
+        echo "   To configure or rotate the URLhaus key: bash $PATH_GIT_MIKROCATA/suricata/rules-data/configure-urlhaus.sh"
+    fi
 	echo "5. If you installed DNSproxy, configure the /dnsmasq/dnsmasq.conf for ipv6 as well and make nat rule 53 to 3153 to the container host."
 	echo "DNS proxy is usefull for ECH blocking. It is usefull for avoiding issues with SSL proxy"
     echo "(See README.md for the exact commands)"
