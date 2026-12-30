@@ -73,7 +73,7 @@ download_archive() {
 }
 
 download_urlhaus() {
-    local key_file="/etc/mikrocata2selks/urlhaus-auth.key" key metadata
+    local key_file="/opt/mikrocata2selks-secrets/urlhaus-auth.key" key metadata
     if [[ -L "$key_file" ]]; then
         echo "WARNING: URLhaus key file must not be a symbolic link." >&2
         return 1

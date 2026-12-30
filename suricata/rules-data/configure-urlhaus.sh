@@ -6,7 +6,7 @@ configure_urlhaus_key() (
         echo "Run this configuration helper as root." >&2
         return 1
     fi
-    local config_dir="/opt/mikrocata2selks" key temp
+    local config_dir="/opt/mikrocata2selks-secrets" key temp
     local key_file="$config_dir/urlhaus-auth.key"
     echo "URLhaus authentication key (https://urlhaus.abuse.ch/)."
     if [[ -L "$config_dir" || -L "$key_file" ]]; then
