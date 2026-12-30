@@ -122,6 +122,102 @@ install_clear_ndr() {
     print_summary
 }
 
+# Bootstrap the SSLproxy CA only on a fresh install. Never rotate an existing CA.
+provision_sslproxy_certificates() (
+    local cert_dir="$PATH_GIT_MIKROCATA/icapsuricata/sslproxy/cert_cache"
+    local name existing=0 stage complete=0
+    local -a required=(utmca.key utmca.crt leaf.key) published=()
+
+    if [[ ! -d "$cert_dir" ]]; then
+        echo "ERROR: SSLproxy certificate directory is missing: $cert_dir" >&2
+        return 1
+    fi
+
+    # Serialize installer provisioning without creating a lock file in the repo.
+    exec 9<"$cert_dir" || return 1
+    if ! flock -n 9; then
+        echo "ERROR: SSLproxy certificate provisioning is already running." >&2
+        return 1
+    fi
+
+    for name in "${required[@]}"; do
+        if [[ -e "$cert_dir/$name" || -L "$cert_dir/$name" ]]; then
+            if [[ ! -f "$cert_dir/$name" || ! -s "$cert_dir/$name" ]]; then
+                echo "ERROR: Invalid or empty SSLproxy certificate file: $cert_dir/$name" >&2
+                return 1
+            fi
+            existing=$((existing + 1))
+        fi
+    done
+
+    if (( existing == ${#required[@]} )); then
+        echo "Using existing SSLproxy certificates."
+        return 0
+    fi
+    if (( existing != 0 )); then
+        echo "ERROR: Incomplete SSLproxy certificate set. Restore the missing files; existing CA was not changed." >&2
+        return 1
+    fi
+
+    if [[ ! -f "$cert_dir/create.sh" || ! -f "$cert_dir/ca.cnf" ]] ||
+       ! command -v openssl >/dev/null; then
+        echo "ERROR: SSLproxy certificate generation requires create.sh, ca.cnf and openssl." >&2
+        return 1
+    fi
+
+    # create.sh writes relative filenames and unconditionally overwrites them.
+    # Run it in a private staging directory with its existing CA configuration.
+    umask 077
+    stage=$(mktemp -d "$cert_dir/.cert-stage.XXXXXX") || return 1
+    cleanup_sslproxy_certificates() {
+        if (( ! complete )); then
+            for name in "${published[@]}"; do
+                if [[ "$cert_dir/$name" -ef "$stage/$name" ]]; then
+                    rm -f -- "$cert_dir/$name"
+                fi
+            done
+        fi
+        rm -rf -- "$stage"
+    }
+    trap cleanup_sslproxy_certificates EXIT
+    trap 'exit 1' HUP INT TERM
+
+    echo "Generating SSLproxy certificates for fresh installation..."
+    if ! cp -- "$cert_dir/ca.cnf" "$stage/ca.cnf" ||
+       ! (cd "$stage" && bash -e "$cert_dir/create.sh"); then
+        echo "ERROR: SSLproxy certificate generation failed." >&2
+        return 1
+    fi
+
+    for name in "${required[@]}"; do
+        if [[ ! -f "$stage/$name" || ! -s "$stage/$name" || -L "$stage/$name" ]]; then
+            echo "ERROR: Certificate generator did not produce $name." >&2
+            return 1
+        fi
+    done
+    local ca_pub key_pub
+    if ! ca_pub=$(openssl x509 -in "$stage/utmca.crt" -noout -pubkey) ||
+       ! key_pub=$(openssl pkey -in "$stage/utmca.key" -pubout) ||
+       [[ "$ca_pub" != "$key_pub" ]] ||
+       ! openssl pkey -in "$stage/leaf.key" -noout; then
+        echo "ERROR: Generated SSLproxy certificates or keys failed validation." >&2
+        return 1
+    fi
+    chmod 0600 "$stage/utmca.key" "$stage/leaf.key" || return 1
+    chmod 0644 "$stage/utmca.crt" || return 1
+
+    # Publish without overwriting an existing file, even if it appeared during generation.
+    for name in "${required[@]}"; do
+        if ! ln -T -- "$stage/$name" "$cert_dir/$name"; then
+            echo "ERROR: Could not publish $name; existing files were not overwritten." >&2
+            return 1
+        fi
+        published+=("$name")
+    done
+    complete=1
+    echo "SSLproxy certificate generation completed. Trust the new CA on inspection clients."
+)
+
 run_docker_containers() {
     local install_suricata=$1
     local install_sslproxy=$2
@@ -175,6 +271,7 @@ run_docker_containers() {
     # Handle SSLProxy Container
     if [[ "$install_sslproxy" =~ ^[Yy]$ ]]; then
         if [ -f "$SSLPROXY_COMPOSE" ]; then
+            provision_sslproxy_certificates || return 1
             echo "Starting SSLProxy container..."
             if ! docker compose -f "$SSLPROXY_COMPOSE" up -d --wait --wait-timeout 120; then
                 echo "ERROR: SSLproxy did not start; antivirus configuration was not changed." >&2
