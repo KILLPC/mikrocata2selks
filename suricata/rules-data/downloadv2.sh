@@ -45,7 +45,7 @@ download_file() {
     shift 2
     temp=$(mktemp "$destination.tmp.XXXXXX") || return 1
     if curl -q --fail --location --silent --show-error --retry 2 \
-        --connect-timeout 15 --max-time 300 --output "$temp" "$@" &&
+        --connect-timeout 15 --max-time 7200 --output "$temp" "$@" &&
         [[ -s "$temp" ]] && chmod 0644 "$temp" && mv -fT "$temp" "$destination"; then
         echo "Downloaded: $label"
         return 0
@@ -60,7 +60,7 @@ download_archive() {
     # Validate that the downloaded archive can be listed before extracting it.
     temp=$(mktemp "$destination.tmp.XXXXXX") || return 1
     if curl -q --fail --location --silent --show-error --retry 2 \
-        --connect-timeout 15 --max-time 300 --output "$temp" "$url" &&
+        --connect-timeout 15 --max-time 7200 --output "$temp" "$url" &&
         tar -tf "$temp" >/dev/null &&
         tar -xf "$temp" -C "$wd" &&
         chmod 0644 "$temp" && mv -fT "$temp" "$destination"; then
