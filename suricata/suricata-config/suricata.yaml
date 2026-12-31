@@ -2373,7 +2373,7 @@ rule-files:
 - ja3_fingerprints.suricata.rules
 - antiphishing.suricata.rules
 - etn_aggressive.suricata.rules
-- ids.suricata.rules
+#- ids.suricata.rules
 - stamus-lateral.suricata.rules
 - ptopen.rules
 
