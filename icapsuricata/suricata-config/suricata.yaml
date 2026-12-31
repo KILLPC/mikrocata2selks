@@ -2374,7 +2374,7 @@ rule-files:
 - ja3_fingerprints.icapsuricata.rules
 - antiphishing.icapsuricata.rules
 - etn_aggressive.icapsuricata.rules
-- ids.icapsuricata.rules
+#- ids.icapsuricata.rules
 - stamus-lateral.icapsuricata.rules
 - ptopen.rules
 
